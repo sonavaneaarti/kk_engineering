@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign Up - KK Engineering</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;700&family=Montserrat&display=swap" rel="stylesheet" />
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bcryptjs/2.4.3/bcrypt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<style>
+  body {
+    background: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Montserrat', sans-serif;
+    padding: 20px;
+    color: #800000;
+  }
+  form {
+    width: 100%;
+    max-width: 550px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 3rem;
+    font-weight: 700;
+    text-align: center;
+    color: #B87333;
+  }
+  label { font-weight: 500; margin-bottom: 6px; display: block; }
+  input {
+    width: 100%;
+    padding: 14px;
+    font-size: 15px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+  }
+  input::placeholder { font-size: 14px; color: #888; }
+  input:focus { border-color: #800000; outline: none; }
+  button {
+    padding: 14px;
+    font-size: 16px;
+    font-weight: 700;
+    border: none;
+    border-radius: 8px;
+    background: #B87333;
+    color: #fff;
+    cursor: pointer;
+  }
+  button:hover { background: #800000; }
+  .message {
+    text-align: center;
+    font-weight: 600;
+    margin-top: 5px;
+    color: #800000;
+  }
+  @media(max-width: 600px){
+    h2 { font-size: 2rem; }
+    input { font-size: 14px; padding: 12px; }
+    input::placeholder { font-size: 13px; }
+    button { font-size: 15px; padding: 12px; }
+  }
+
+  /* Success modal */
+  #successModal {
+    display: none;
+    position: fixed;
+    top:50%;
+    left:50%;
+    transform: translate(-50%, -50%);
+    background: #B87333;
+    color: #fff;
+    padding: 30px 40px;
+    border-radius: 15px;
+    text-align: center;
+    font-size: 1.5rem;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+    z-index: 1000;
+  }
+</style>
+</head>
+<body>
+
+<form id="signupForm">
+  <h2>Sign Up</h2>
+  <div>
+    <label for="name">Full Name</label>
+    <input type="text" id="name" placeholder="Enter your full name" required />
+  </div>
+  <div>
+    <label for="email">Email Address</label>
+    <input type="email" id="email" placeholder="Enter your email" required />
+  </div>
+  <div>
+    <label for="password">Password</label>
+    <input type="password" id="password" placeholder="Enter password" required />
+  </div>
+  <div>
+    <label for="confirmPassword">Confirm Password</label>
+    <input type="password" id="confirmPassword" placeholder="Confirm password" required />
+  </div>
+  <button type="submit">Sign Up</button>
+  <div class="message" id="message"></div>
+</form>
+
+<!-- Success Modal -->
+<div id="successModal">Sign Up Successful! 🎉</div>
+
+<script>
+const supabaseUrl = 'https://zeanlobdglbzzilugzbo.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InplYW5sb2JkZ2xienppbHVnemJvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU0MTg2NjYsImV4cCI6MjA3MDk5NDY2Nn0.uvLNmy7kClAstfxcyWTzrhEGy26TXLesCQhfaFtq-uI'; // Replace with your Supabase anon key
+const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+const form = document.getElementById('signupForm');
+const message = document.getElementById('message');
+const successModal = document.getElementById('successModal');
+
+function showSuccessModal() {
+  successModal.style.display = 'block';
+  confetti({
+    particleCount: 150,
+    spread: 70,
+    origin: { y: 0.6 }
+  });
+  setTimeout(() => {
+    successModal.style.display = 'none';
+    window.location.href = 'login.html';
+  }, 2500);
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  message.textContent = '';
+
+  const name = document.getElementById('name').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  const confirmPassword = document.getElementById('confirmPassword').value;
+
+  if (!name || !email || !password || !confirmPassword) {
+    message.textContent = "Please fill all fields.";
+    return;
+  }
+  if (password !== confirmPassword) {
+    message.textContent = "Passwords do not match.";
+    return;
+  }
+
+  try {
+    // Check if email exists
+    const { data: existingUsers, error: selectError } = await supabase
+      .from('users')
+      .select('email')
+      .eq('email', email)
+      .limit(1);
+
+    if (selectError) {
+      console.error("Supabase select error:", selectError);
+      message.textContent = "Error checking email: " + selectError.message;
+      return;
+    }
+
+    if (existingUsers && existingUsers.length > 0) {
+      message.textContent = "Email already registered.";
+      return;
+    }
+
+    // Hash password
+    const hashedPassword = dcodeIO.bcrypt.hashSync(password, 10);
+
+    // Insert new user
+    const { error: insertError } = await supabase
+      .from('users')
+      .insert([{ name, email, password: hashedPassword, role: 'Client' }]);
+
+    if (insertError) {
+      console.error("Supabase insert error:", insertError);
+      message.textContent = "Error signing up: " + insertError.message;
+      return;
+    }
+
+    // Show success modal with confetti
+    showSuccessModal();
+
+  } catch (err) {
+    console.error("Unexpected error:", err);
+    message.textContent = "Error: " + err.message;
+  }
+});
+</script>
+
+</body>
+</html>
